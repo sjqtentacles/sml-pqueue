@@ -48,7 +48,19 @@ val m  = IntPQueue.findMin q                 (* SOME 1               *)
 val xs = IntPQueue.toSortedList q            (* [1, 3, 5, 8, 9]      *)
 
 val SOME (lo, q') = IntPQueue.deleteMin q    (* lo = 1               *)
+
+(* the n smallest, plus the queue with them removed *)
+val (top3, rest) = IntPQueue.takeMin 3 q     (* ([1,3,5], <8,9>)     *)
+
+(* fold / filter / map over the multiset *)
+val total  = IntPQueue.foldl (op +) 0 q              (* 26            *)
+val evens  = IntPQueue.filter (fn x => x mod 2 = 0) q
+val negs   = IntPQueue.map (fn x => ~x) q            (* reordered     *)
+val melded = IntPQueue.meldAll [q, IntPQueue.fromList [0, 100]]
 ```
+
+For code paths that would rather not unwrap an `option`, `findMin'` and
+`deleteMin'` raise `Empty` on an empty queue instead of returning `NONE`.
 
 Instantiate `PairingHeap` with any `ORDERED` for other element types or
 priorities. A reversed ordering gives a max-heap:
@@ -73,10 +85,38 @@ val top = MaxQ.findMin (MaxQ.fromList [3, 1, 4, 1, 5, 9, 2])  (* SOME 9 *)
 | `size : queue -> int` | Number of elements (O(1)). |
 | `insert : Elem.t * queue -> queue` | Insert an element. |
 | `findMin : queue -> Elem.t option` | Smallest element, or `NONE`. |
+| `findMin' : queue -> Elem.t` | Smallest element, raises `Empty` if none. |
 | `deleteMin : queue -> (Elem.t * queue) option` | Pop the smallest element. |
+| `deleteMin' : queue -> Elem.t * queue` | Pop the smallest, raises `Empty` if none. |
 | `merge : queue * queue -> queue` | Meld two queues. |
+| `meldAll : queue list -> queue` | Meld a list of queues. |
 | `fromList : Elem.t list -> queue` | Build from a list. |
 | `toSortedList : queue -> Elem.t list` | Drain into ascending order. |
+| `takeMin : int -> queue -> Elem.t list * queue` | The `n` smallest, plus the rest. |
+| `foldl : (Elem.t * 'a -> 'a) -> 'a -> queue -> 'a` | Fold in priority order. |
+| `filter : (Elem.t -> bool) -> queue -> queue` | Keep matching elements. |
+| `map : (Elem.t -> Elem.t) -> queue -> queue` | Map elements (heap rebuilt). |
+
+## Indexed priority queue (decrease-key)
+
+A pairing heap cannot lower an existing element's priority without node
+handles, which is exactly the operation Dijkstra's and Prim's algorithms need.
+`IndexedPQueue` covers that case: an integer-keyed binary heap over `[0, n)`
+with `O(log n)` `insert`, `decreaseKey`, and `deleteMin`. Unlike the persistent
+pairing heap it is **ephemeral** (backed by mutable arrays), and priorities are
+`real`.
+
+```sml
+val pq = IndexedPQueue.make 100        (* keys 0..99 *)
+val () = IndexedPQueue.insert pq 7 4.0
+val () = IndexedPQueue.insert pq 3 9.0
+val () = IndexedPQueue.decreaseKey pq 3 1.0      (* now key 3 is the min *)
+val SOME (k, p) = IndexedPQueue.deleteMin pq     (* (3, 1.0) *)
+```
+
+`insert` overwrites an existing key's priority; `decreaseKey` is a no-op if the
+key is absent or the new priority is not smaller; `peekMin` inspects the
+minimum without removing it.
 
 ## License
 

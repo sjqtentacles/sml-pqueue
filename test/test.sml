@@ -28,6 +28,8 @@ struct
   end
   structure SQ = PairingHeap (ByLen)
 
+  structure IQ = IndexedPQueue
+
   fun run () =
     let
       (* ---- empty ---- *)
@@ -123,6 +125,96 @@ struct
       val () = check "string-by-length findMin shortest" (SQ.findMin sq = SOME "a")
       val () = check "string-by-length drain order"
                      (SQ.toSortedList sq = ["a", "dd", "ccc", "bbbb"])
+
+      (* ---- findMin' / deleteMin' (raising variants) ---- *)
+      val () = section "raising variants"
+      val () = check "findMin' on nonempty" (Q.findMin' q = 1)
+      val () = check "deleteMin' returns min"
+                     (let val (x, _) = Q.deleteMin' q in x = 1 end)
+      val () = check "deleteMin' shrinks"
+                     (let val (_, q') = Q.deleteMin' q in Q.size q' = 6 end)
+      val () = checkRaises "findMin' empty raises" (fn () => Q.findMin' Q.empty)
+      val () = checkRaises "deleteMin' empty raises" (fn () => Q.deleteMin' Q.empty)
+
+      (* ---- meldAll ---- *)
+      val () = section "meldAll"
+      val () = check "meldAll of three"
+                     (Q.toSortedList (Q.meldAll [Q.fromList [3,1], Q.fromList [2], Q.fromList [5,4]])
+                      = [1,2,3,4,5])
+      val () = check "meldAll empty list = empty" (Q.isEmpty (Q.meldAll []))
+      val () = check "meldAll singleton"
+                     (Q.toSortedList (Q.meldAll [Q.fromList [9,1,5]]) = [1,5,9])
+
+      (* ---- takeMin ---- *)
+      val () = section "takeMin"
+      val tq = Q.fromList [5,3,8,1,9,2,7]
+      val () = check "takeMin 3 elements"
+                     (let val (xs, _) = Q.takeMin 3 tq in xs = [1,2,3] end)
+      val () = check "takeMin 3 remainder"
+                     (let val (_, q') = Q.takeMin 3 tq in Q.toSortedList q' = [5,7,8,9] end)
+      val () = check "takeMin 0 takes nothing"
+                     (let val (xs, q') = Q.takeMin 0 tq in xs = [] andalso Q.size q' = 7 end)
+      val () = check "takeMin overflow takes all"
+                     (let val (xs, q') = Q.takeMin 100 tq
+                      in xs = [1,2,3,5,7,8,9] andalso Q.isEmpty q' end)
+
+      (* ---- foldl / filter / map ---- *)
+      val () = section "foldl / filter / map"
+      val () = check "foldl sums in priority order"
+                     (Q.foldl (fn (x, a) => a + x) 0 (Q.fromList [4,2,6]) = 12)
+      val () = check "foldl builds reversed-min list"
+                     (Q.foldl (fn (x, a) => x :: a) [] (Q.fromList [3,1,2]) = [3,2,1])
+      val () = check "filter keeps evens"
+                     (Q.toSortedList (Q.filter (fn x => x mod 2 = 0) (Q.fromList [1,2,3,4,5,6]))
+                      = [2,4,6])
+      val () = check "filter all-out = empty"
+                     (Q.isEmpty (Q.filter (fn _ => false) (Q.fromList [1,2,3])))
+      val () = check "map negate reorders"
+                     (Q.toSortedList (Q.map (fn x => ~x) (Q.fromList [1,2,3])) = [~3,~2,~1])
+      val () = check "map preserves size"
+                     (Q.size (Q.map (fn x => x * 2) (Q.fromList [1,2,3,4])) = 4)
+
+      (* ---- IndexedPQueue: decrease-key ---- *)
+      val () = section "IndexedPQueue (decrease-key)"
+      val iq = IQ.make 10
+      val () = check "make empty" (IQ.isEmpty iq)
+      val () = check "make size 0" (IQ.size iq = 0)
+      val () = (IQ.insert iq 3 3.0; IQ.insert iq 1 1.0; IQ.insert iq 5 5.0;
+                IQ.insert iq 2 2.0; check "after inserts size" (IQ.size iq = 4))
+      val () = check "contains inserted" (IQ.contains iq 3)
+      val () = check "does not contain other" (not (IQ.contains iq 7))
+      val () = check "priority of key"
+                     (case IQ.priority iq 5 of SOME p => Real.== (p, 5.0) | NONE => false)
+      val () = check "priority absent NONE"
+                     (case IQ.priority iq 9 of NONE => true | SOME _ => false)
+      val () = check "peekMin is key 1"
+                     (case IQ.peekMin iq of SOME (k, _) => k = 1 | NONE => false)
+      (* decrease key 5 below everything *)
+      val () = IQ.decreaseKey iq 5 0.5
+      val () = check "after decreaseKey peekMin is 5"
+                     (case IQ.peekMin iq of SOME (k, p) => k = 5 andalso Real.== (p, 0.5) | _ => false)
+      val () = check "decreaseKey to larger is no-op"
+                     (IQ.decreaseKey iq 5 9.0 = () andalso
+                      (case IQ.peekMin iq of SOME (k, _) => k = 5 | _ => false))
+      val () = check "decreaseKey absent is no-op"
+                     (IQ.decreaseKey iq 8 0.1 = () andalso not (IQ.contains iq 8))
+      (* drain in priority order: 5(0.5),1(1.0),2(2.0),3(3.0) *)
+      val () = check "deleteMin order"
+                     (let
+                        fun drain acc =
+                          case IQ.deleteMin iq of
+                              NONE => List.rev acc
+                            | SOME (k, _) => drain (k :: acc)
+                      in drain [] = [5,1,2,3] end)
+      val () = check "empty after drain" (IQ.isEmpty iq)
+      val () = check "deleteMin empty NONE"
+                     (case IQ.deleteMin iq of NONE => true | SOME _ => false)
+      (* insert overwrites existing priority *)
+      val iq2 = IQ.make 5
+      val () = (IQ.insert iq2 0 5.0; IQ.insert iq2 1 3.0; IQ.insert iq2 0 1.0)
+      val () = check "insert overwrites priority"
+                     (case IQ.peekMin iq2 of SOME (k, p) => k = 0 andalso Real.== (p, 1.0) | _ => false)
+      val () = checkRaises "insert out of range raises" (fn () => IQ.insert iq2 99 1.0)
     in
       Harness.run ()
     end

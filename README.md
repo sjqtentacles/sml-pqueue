@@ -118,6 +118,36 @@ val SOME (k, p) = IndexedPQueue.deleteMin pq     (* (3, 1.0) *)
 key is absent or the new priority is not smaller; `peekMin` inspects the
 minimum without removing it.
 
+## Example
+
+`make example` builds and runs [`examples/demo.sml`](examples/demo.sml), which
+drives the `IntPQueue` min-heap, a max-heap instantiated from the same
+`PairingHeap` functor with a reversed ordering, and an `IndexedPQueue` through
+`insert`/`decreaseKey`/`deleteMin` (output is byte-identical under MLton and
+Poly/ML):
+
+```
+Min-heap (IntPQueue) over [5,3,8,1,9,2,7]:
+  size                = 7
+  findMin             = 1
+  takeMin 3           = [1,2,3]
+  toSortedList (rest) = [5,7,8,9]
+  merge with [0,100]  = [0,5,7,8,9,100]
+
+Max-heap (PairingHeap functor, reversed ordering) over [5,3,8,1,9,2,7]:
+  findMin' (i.e. max) = 9
+  toSortedList (desc) = [9,8,7,5,3,2,1]
+
+IndexedPQueue (decrease-key, 5 keys):
+  peekMin             = (2, 2.25)
+  decreaseKey 3 -> 1.0, peekMin = (3, 1.00)
+  deleteMin           = (3, 1.00)
+  deleteMin           = (2, 2.25)
+  deleteMin           = (1, 4.50)
+  deleteMin           = (0, 5.00)
+  deleteMin           = (4, 7.00)
+```
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

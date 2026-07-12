@@ -215,6 +215,98 @@ struct
       val () = check "insert overwrites priority"
                      (case IQ.peekMin iq2 of SOME (k, p) => k = 0 andalso Real.== (p, 1.0) | _ => false)
       val () = checkRaises "insert out of range raises" (fn () => IQ.insert iq2 99 1.0)
+
+      (* ---- properties (sml-check, seed 0wx1) ---- *)
+      val () = section "properties (sml-check, seed 0wx1)"
+      val seed : Check.seed = 0wx1
+      val smallInt = Check.choose (~1000, 1000)
+      val genList = Check.listOf smallInt
+      fun showIntList xs = "[" ^ String.concatWith "," (List.map Int.toString xs) ^ "]"
+
+      (* toSortedList o fromList reproduces the naive insertion-sort of the
+         input list (multiset is preserved and order is ascending). *)
+      val () =
+        Harness.check "prop: toSortedList o fromList = naive sort"
+          (case Check.quickCheck
+                  (Check.forAll genList showIntList
+                     (fn xs => Q.toSortedList (Q.fromList xs) = sortList xs)) of
+               Check.Passed _ => true
+             | Check.Failed _ => false)
+
+      (* Repeatedly draining via deleteMin always yields a non-decreasing
+         sequence (an independent check of the sortedness invariant, drained
+         one element at a time rather than via toSortedList). *)
+      val () =
+        Harness.check "prop: repeated deleteMin yields a non-decreasing sequence"
+          (case Check.quickCheck
+                  (Check.forAll genList showIntList
+                     (fn xs =>
+                        let
+                          fun drain (q, prev) =
+                              case Q.deleteMin q of
+                                  NONE => true
+                                | SOME (x, q') =>
+                                    (case prev of
+                                         NONE => drain (q', SOME x)
+                                       | SOME p => p <= x andalso drain (q', SOME x))
+                        in drain (Q.fromList xs, NONE) end)) of
+               Check.Passed _ => true
+             | Check.Failed _ => false)
+
+      (* The multiset extracted by draining equals the multiset inserted
+         (compared as sorted lists). *)
+      val () =
+        Harness.check "prop: drained multiset = inserted multiset"
+          (case Check.quickCheck
+                  (Check.forAll genList showIntList
+                     (fn xs =>
+                        let
+                          fun drainAll (q, acc) =
+                              case Q.deleteMin q of
+                                  NONE => List.rev acc
+                                | SOME (x, q') => drainAll (q', x :: acc)
+                        in sortList (drainAll (Q.fromList xs, [])) = sortList xs end)) of
+               Check.Passed _ => true
+             | Check.Failed _ => false)
+
+      (* insert increases size by exactly one and the queue's minimum is the
+         smaller of the previous minimum and the inserted element. *)
+      val () =
+        Harness.check "prop: insert grows size by 1 and tracks the minimum"
+          (case Check.quickCheck
+                  (Check.forAll
+                     (Check.tuple2 (genList, smallInt))
+                     (fn (xs, x) => showIntList xs ^ " x=" ^ Int.toString x)
+                     (fn (xs, x) =>
+                        let
+                          val q = Q.fromList xs
+                          val q' = Q.insert (x, q)
+                          val expectedMin =
+                              case Q.findMin q of
+                                  NONE => x
+                                | SOME m => Int.min (m, x)
+                        in
+                          Q.size q' = Q.size q + 1
+                          andalso Q.findMin q' = SOME expectedMin
+                        end)) of
+               Check.Passed _ => true
+             | Check.Failed _ => false)
+
+      (* merge's toSortedList equals the naive sort of the concatenation of
+         both queues' contents, and its size is the sum of the two sizes. *)
+      val () =
+        Harness.check "prop: merge = sort of concatenated contents"
+          (case Check.quickCheck
+                  (Check.forAll
+                     (Check.tuple2 (genList, genList))
+                     (fn (xs, ys) => showIntList xs ^ " / " ^ showIntList ys)
+                     (fn (xs, ys) =>
+                        let val m = Q.merge (Q.fromList xs, Q.fromList ys)
+                        in Q.toSortedList m = sortList (xs @ ys)
+                           andalso Q.size m = List.length xs + List.length ys
+                        end)) of
+               Check.Passed _ => true
+             | Check.Failed _ => false)
     in
       Harness.run ()
     end

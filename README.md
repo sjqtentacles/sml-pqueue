@@ -116,7 +116,7 @@ val SOME (k, p) = IndexedPQueue.deleteMin pq     (* (3, 1.0) *)
 
 `insert` overwrites an existing key's priority; `decreaseKey` is a no-op if the
 key is absent or the new priority is not smaller; `peekMin` inspects the
-minimum without removing it.
+minimum without removing it. `insert` raises `Domain` for a NaN priority.
 
 ## Example
 

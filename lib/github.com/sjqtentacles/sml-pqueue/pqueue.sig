@@ -81,9 +81,11 @@ sig
   val priority    : t -> int -> real option
 
   (* Insert key k with priority p (overwrites any existing priority for k).
-     Raises Subscript if k is out of [0, n). *)
+     Raises Subscript if k is out of [0, n), and Domain if p is NaN, which has
+     no place in the order; the queue is then unchanged. *)
   val insert      : t -> int -> real -> unit
-  (* Lower key k's priority to p; no-op if k absent or p is not smaller. *)
+  (* Lower key k's priority to p; no-op if k absent or p is not smaller (NaN
+     never is). *)
   val decreaseKey : t -> int -> real -> unit
   (* Remove and return the (key, priority) with the smallest priority, or NONE. *)
   val deleteMin   : t -> (int * real) option

@@ -215,6 +215,23 @@ struct
       val () = check "insert overwrites priority"
                      (case IQ.peekMin iq2 of SOME (k, p) => k = 0 andalso Real.== (p, 1.0) | _ => false)
       val () = checkRaises "insert out of range raises" (fn () => IQ.insert iq2 99 1.0)
+      (* NaN has no place in the order: rejected, leaving the queue as it was *)
+      val nan = let val inf = Real.posInf in inf - inf end
+      fun rejectsNan q k =
+        (IQ.insert q k nan; false) handle Domain => true
+      val iq3 = IQ.make 4
+      val () = IQ.insert iq3 0 1.0
+      val () = check "insert NaN for a new key raises Domain" (rejectsNan iq3 1)
+      val () = check "insert NaN for a present key raises Domain" (rejectsNan iq3 0)
+      val () = (IQ.decreaseKey iq3 0 nan; IQ.insert iq3 2 2.0;
+                IQ.insert iq3 3 Real.negInf; IQ.insert iq3 1 Real.posInf)
+      val () = check "queue still drains in order after rejected NaNs"
+                     (let
+                        fun drain acc =
+                          case IQ.deleteMin iq3 of
+                              NONE => List.rev acc
+                            | SOME (k, _) => drain (k :: acc)
+                      in drain [] = [3,0,2,1] end)
 
       (* ---- properties (sml-check, seed 0wx1) ---- *)
       val () = section "properties (sml-check, seed 0wx1)"

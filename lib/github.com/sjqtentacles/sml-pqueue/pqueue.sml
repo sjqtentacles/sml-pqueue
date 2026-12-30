@@ -167,6 +167,8 @@ struct
 
   fun insert (q as { cap, n, heap, pos, prio } : t) k p =
     if k < 0 orelse k >= cap then raise Subscript
+    (* NaN compares false with everything, which would block siftUp/siftDown *)
+    else if Real.isNan p then raise Domain
     else if Array.sub (pos, k) >= 0 then
       (* already present: reset its priority and restore heap order *)
       let

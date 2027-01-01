@@ -324,6 +324,9 @@ struct
                         end)) of
                Check.Passed _ => true
              | Check.Failed _ => false)
+      (* ---- the suites in test_more.sml and test_indexed.sml ---- *)
+      val () = MoreTests.run ()
+      val () = IndexedTests.run ()
     in
       Harness.run ()
     end
